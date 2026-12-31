@@ -225,8 +225,8 @@ jobs:
           token: ${{ github.token }}
           tag_name: v${{ github.ref_name }}
           target_commitish: ${{ github.sha }}
-          name: V8 ${{ github.ref_name }}
-          body: V8 ${{ github.ref_name }} build artifacts (d8 and v8dasm for Linux, Windows and macOS).
+          name: v${{ github.ref_name }}
+          body: ${{ github.ref_name }} build artifacts (d8 and v8dasm for Linux, Windows and macOS).
           files: release-dist/*
           fail_on_unmatched_files: true
           overwrite_files: true
