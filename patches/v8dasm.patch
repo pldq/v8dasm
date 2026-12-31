@@ -26,23 +26,26 @@ index 87b21292..051e8946 100644
 +  ]
 +}
 diff --git a/src/diagnostics/objects-printer.cc b/src/diagnostics/objects-printer.cc
-index c5155e85..85a6d37f 100644
+index c5155e85..97c9e6fd 100644
 --- a/src/diagnostics/objects-printer.cc
 +++ b/src/diagnostics/objects-printer.cc
-@@ -2270,6 +2270,12 @@ void SharedFunctionInfo::SharedFunctionInfoPrint(std::ostream& os) {
+@@ -2270,6 +2270,15 @@ void SharedFunctionInfo::SharedFunctionInfoPrint(std::ostream& os) {
    os << "\n - function_literal_id: " << function_literal_id();
    os << "\n - unique_id: " << unique_id();
    os << "\n - age: " << age();
 +  // v8dasm: also print the bytecode of nested functions as a foldable region.
 +  if (this->HasBytecodeArray()) {
-+    os << "\n; #region SharedFunctionInfoDisassembly\n";
-+    this->GetBytecodeArray(GetIsolateForSandbox(*this))->Disassemble(os);
-+    os << "; #endregion";
++    Isolate* isolate_for_disassembly = nullptr;
++    if (GetIsolateFromHeapObject(*this, &isolate_for_disassembly)) {
++      os << "\n; #region SharedFunctionInfoDisassembly\n";
++      this->GetBytecodeArray(isolate_for_disassembly)->Disassemble(os);
++      os << "; #endregion";
++    }
 +  }
    os << "\n";
  }
  
-@@ -3341,13 +3347,27 @@ void HeapObject::HeapObjectShortPrint(std::ostream& os) {
+@@ -3341,13 +3350,27 @@ void HeapObject::HeapObjectShortPrint(std::ostream& os) {
        os << "<SimpleNumberDictionary[" << Cast<FixedArray>(*this)->length()
           << "]>";
        break;
@@ -75,7 +78,7 @@ index c5155e85..85a6d37f 100644
      case FIXED_DOUBLE_ARRAY_TYPE:
        os << "<FixedDoubleArray[" << Cast<FixedDoubleArray>(*this)->length()
           << "]>";
-@@ -3432,6 +3452,11 @@ void HeapObject::HeapObjectShortPrint(std::ostream& os) {
+@@ -3432,6 +3455,11 @@ void HeapObject::HeapObjectShortPrint(std::ostream& os) {
        } else {
          os << "<SharedFunctionInfo>";
        }
