@@ -1,0 +1,114 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 87b21292..051e8946 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -8064,3 +8064,22 @@ if (!build_with_chromium && v8_use_perfetto) {
+     ]
+   }
+ }  # if (!build_with_chromium && v8_use_perfetto)
++
++# v8dasm tool target (added by the v8dasm project).
++v8_executable("v8dasm") {
++  sources = [ "v8dasm/v8dasm.cc" ]
++
++  configs = [
++    # Note: don't use :internal_config here because this target will get
++    # the :external_config applied to it by virtue of depending on :v8, and
++    # you can't have both applied to the same target.
++    ":internal_config_base",
++  ]
++
++  deps = [
++    ":v8",
++    ":v8_libbase",
++    ":v8_libplatform",
++    "//build/win:default_exe_manifest",
++  ]
++}
+diff --git a/src/diagnostics/objects-printer.cc b/src/diagnostics/objects-printer.cc
+index c5155e85..85a6d37f 100644
+--- a/src/diagnostics/objects-printer.cc
++++ b/src/diagnostics/objects-printer.cc
+@@ -2270,6 +2270,12 @@ void SharedFunctionInfo::SharedFunctionInfoPrint(std::ostream& os) {
+   os << "\n - function_literal_id: " << function_literal_id();
+   os << "\n - unique_id: " << unique_id();
+   os << "\n - age: " << age();
++  // v8dasm: also print the bytecode of nested functions as a foldable region.
++  if (this->HasBytecodeArray()) {
++    os << "\n; #region SharedFunctionInfoDisassembly\n";
++    this->GetBytecodeArray(GetIsolateForSandbox(*this))->Disassemble(os);
++    os << "; #endregion";
++  }
+   os << "\n";
+ }
+ 
+@@ -3341,13 +3347,27 @@ void HeapObject::HeapObjectShortPrint(std::ostream& os) {
+       os << "<SimpleNumberDictionary[" << Cast<FixedArray>(*this)->length()
+          << "]>";
+       break;
+-    case FIXED_ARRAY_TYPE:
+-      os << "<FixedArray[" << Cast<FixedArray>(*this)->length() << "]>";
++    case FIXED_ARRAY_TYPE: {
++      Tagged<FixedArray> fixed_array = Cast<FixedArray>(*this);
++      os << "<FixedArray[" << fixed_array->length() << "]>";
++      if (fixed_array->length() > 0) {
++        os << "\n; #region FixedArray\n";
++        fixed_array->FixedArrayPrint(os);
++        os << "; #endregion";
++      }
+       break;
+-    case OBJECT_BOILERPLATE_DESCRIPTION_TYPE:
+-      os << "<ObjectBoilerplateDescription["
+-         << Cast<ObjectBoilerplateDescription>(*this)->capacity() << "]>";
++    }
++    case OBJECT_BOILERPLATE_DESCRIPTION_TYPE: {
++      Tagged<ObjectBoilerplateDescription> description =
++          Cast<ObjectBoilerplateDescription>(*this);
++      os << "<ObjectBoilerplateDescription[" << description->capacity() << "]>";
++      if (description->capacity() > 0) {
++        os << "\n; #region ObjectBoilerplateDescription\n";
++        description->ObjectBoilerplateDescriptionPrint(os);
++        os << "; #endregion";
++      }
+       break;
++    }
+     case FIXED_DOUBLE_ARRAY_TYPE:
+       os << "<FixedDoubleArray[" << Cast<FixedDoubleArray>(*this)->length()
+          << "]>";
+@@ -3432,6 +3452,11 @@ void HeapObject::HeapObjectShortPrint(std::ostream& os) {
+       } else {
+         os << "<SharedFunctionInfo>";
+       }
++      // v8dasm: print the full SharedFunctionInfo (including nested function
++      // bytecode) as a foldable region.
++      os << "\n; #region SharedFunctionInfo\n";
++      shared->SharedFunctionInfoPrint(os);
++      os << "; #endregion";
+       break;
+     }
+     case JS_MESSAGE_OBJECT_TYPE:
+diff --git a/src/snapshot/code-serializer.cc b/src/snapshot/code-serializer.cc
+index 18b76cf7..3708b8b7 100644
+--- a/src/snapshot/code-serializer.cc
++++ b/src/snapshot/code-serializer.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "src/snapshot/code-serializer.h"
+ 
++#include <iostream>
+ #include <memory>
+ 
+ #include "src/base/logging.h"
+@@ -514,6 +515,12 @@ MaybeHandle<SharedFunctionInfo> CodeSerializer::Deserialize(
+ 
+   FinalizeDeserialization(isolate, result, timer, script_details);
+ 
++  // v8dasm: print the disassembly of the deserialized bytecode to stdout.
++  if (result->HasBytecodeArray()) {
++    result->GetBytecodeArray(isolate)->Disassemble(std::cout);
++    std::cout << std::flush;
++  }
++
+   return scope.CloseAndEscape(result);
+ }
+ 

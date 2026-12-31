@@ -54,6 +54,20 @@ EOF
 
 gclient sync --no-history --shallow
 
+# Apply the v8dasm patch (idempotently) and copy the tool source into the V8
+# tree so the GN target added by the patch can build it.
+PATCH_FILE="${WORKSPACE}/patches/v8dasm.patch"
+if [ ! -f "${PATCH_FILE}" ]; then
+  echo "::error::v8dasm patch not found at ${PATCH_FILE}" >&2
+  exit 1
+fi
+if ! git -C v8 apply --reverse --check "${PATCH_FILE}" >/dev/null 2>&1; then
+  git -C v8 apply "${PATCH_FILE}"
+fi
+rm -rf v8/v8dasm
+mkdir -p v8/v8dasm
+cp -R "${WORKSPACE}/v8dasm/." v8/v8dasm/
+
 cd v8
 
 if [ "${HOST_OS}" = "mac" ]; then
@@ -81,12 +95,15 @@ symbol_level = 1
 target_cpu = "${TARGET_CPU}"
 v8_target_cpu = "${TARGET_CPU}"
 v8_use_external_startup_data = true
+v8_enable_disassembler = true
+v8_enable_object_print = true
+v8_enable_backtrace = true
 v8_enable_google_benchmark = false
 use_remoteexec = false
 EOF
 
 "${GN_BIN}" gen out/release
-"${NINJA_BIN}" -C out/release d8
+"${NINJA_BIN}" -C out/release d8 v8dasm
 
 # Smoke-test native builds only; cross-compiled binaries cannot run here.
 HOST_CPU=""
@@ -96,6 +113,7 @@ case "$(uname -m)" in
 esac
 if [ "${HOST_CPU}" = "${TARGET_CPU}" ]; then
   ./out/release/d8 --version
+  ./out/release/v8dasm --help
 fi
 
 PKG_NAME="v8-${V8_VERSION}-${BUILD_NAME}"
@@ -105,7 +123,7 @@ DIST_DIR="${WORKSPACE}/dist"
 rm -rf "${STAGE_DIR}"
 mkdir -p "${STAGE_DIR}" "${DIST_DIR}"
 
-for f in d8 icudtl.dat snapshot_blob.bin; do
+for f in d8 v8dasm icudtl.dat snapshot_blob.bin; do
   if [ ! -f "out/release/${f}" ]; then
     echo "::error::Expected build output out/release/${f} is missing" >&2
     exit 1

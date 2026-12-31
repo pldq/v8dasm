@@ -21,6 +21,9 @@ env:
   # Use the Visual Studio installation provided by the runner instead of
   # downloading Google's internal Windows toolchain.
   DEPOT_TOOLS_WIN_TOOLCHAIN: "0"
+  # Use the runner's Python instead of vpython/CIPD. The pinned V8 .vpython3
+  # pins an old numpy version, which has no macOS wheel in the Artifact Registry.
+  VPYTHON_BYPASS: "manually managed python not supported by chrome operations"
 
 jobs:
   build:
@@ -120,3 +123,30 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Publish release
+    # Only manually dispatched runs publish a release, never main.
+    if: github.event_name == 'workflow_dispatch' && github.ref_name != 'main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ github.token }}
+          tag_name: v${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: V8 ${{ github.ref_name }}
+          body: V8 ${{ github.ref_name }} build artifacts (d8 and v8dasm for Linux, Windows and macOS).
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          overwrite_files: true

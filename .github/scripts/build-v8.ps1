@@ -44,6 +44,22 @@ Set-Content -Path (Join-Path $workspace '.gclient') -Value $gclientContent -Enco
 & "$depotToolsDir\gclient.bat" sync --no-history --shallow
 if ($LASTEXITCODE -ne 0) { throw 'gclient sync failed' }
 
+# Apply the v8dasm patch (idempotently) and copy the tool source into the V8
+# tree so the GN target added by the patch can build it.
+$patchFile = Join-Path $workspace "patches\v8dasm.patch"
+if (-not (Test-Path $patchFile)) {
+    throw "v8dasm patch not found at $patchFile"
+}
+& git -C v8 apply --reverse --check $patchFile 2>$null
+if ($LASTEXITCODE -ne 0) {
+    & git -C v8 apply $patchFile
+    if ($LASTEXITCODE -ne 0) { throw 'failed to apply v8dasm patch' }
+}
+$v8dasmTarget = Join-Path $workspace 'v8\v8dasm'
+Remove-Item -Recurse -Force $v8dasmTarget -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $v8dasmTarget | Out-Null
+Copy-Item (Join-Path $workspace 'v8dasm\*') $v8dasmTarget -Recurse -Force
+
 Set-Location (Join-Path $workspace 'v8')
 
 $gn = 'buildtools\win\gn.exe'
@@ -61,6 +77,9 @@ symbol_level = 1
 target_cpu = "$($env:TARGET_CPU)"
 v8_target_cpu = "$($env:TARGET_CPU)"
 v8_use_external_startup_data = true
+v8_enable_disassembler = true
+v8_enable_object_print = true
+v8_enable_backtrace = true
 v8_enable_google_benchmark = false
 use_remoteexec = false
 "@
@@ -69,7 +88,7 @@ Set-Content -Path 'out\release\args.gn' -Value $gnArgsContent -Encoding ascii
 & $gn gen out\release
 if ($LASTEXITCODE -ne 0) { throw 'gn gen failed' }
 
-& $ninja -C out\release d8
+& $ninja -C out\release d8 v8dasm
 if ($LASTEXITCODE -ne 0) { throw 'ninja build failed' }
 
 # Smoke-test native builds only; cross-compiled binaries cannot run here.
@@ -77,6 +96,8 @@ $hostCpu = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitectu
 if ($hostCpu -eq $env:TARGET_CPU) {
     & .\out\release\d8.exe --version | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'd8 --version failed' }
+    & .\out\release\v8dasm.exe --help | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'v8dasm --help failed' }
 }
 
 $pkgName = "v8-$($env:V8_VERSION)-$($env:BUILD_NAME)"
@@ -86,7 +107,7 @@ $distDir = Join-Path $workspace 'dist'
 Remove-Item -Recurse -Force $stageDir -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $stageDir, $distDir | Out-Null
 
-foreach ($file in @('d8.exe', 'icudtl.dat', 'snapshot_blob.bin')) {
+foreach ($file in @('d8.exe', 'v8dasm.exe', 'icudtl.dat', 'snapshot_blob.bin')) {
     $src = Join-Path 'out\release' $file
     if (-not (Test-Path $src)) {
         throw "Expected build output $src is missing"
