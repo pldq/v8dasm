@@ -5,6 +5,8 @@ set -euo pipefail
 : "${BUILD_NAME:?BUILD_NAME must be set}"
 : "${V8_VERSION:?V8_VERSION must be set}"
 
+BUILD_VARIANT="${BUILD_VARIANT:-default}"
+
 HOST_OS="$(uname -s)"
 case "$HOST_OS" in
   Linux*) HOST_OS=linux ;;
@@ -101,6 +103,21 @@ v8_enable_google_benchmark = false
 use_remoteexec = false
 cc_wrapper = "sccache"
 EOF
+
+if [ "${BUILD_VARIANT}" = "electron" ]; then
+  # Match Electron's V8 build configuration (see Electron's build/args/all.gn
+  # and build/args/release.gn) so the binary can consume Electron snapshots.
+  cat >> out/release/args.gn <<EOF
+is_official_build = true
+v8_embedder_string = "-electron.0"
+v8_promise_internal_field_count = 1
+v8_enable_snapshot_native_code_counters = false
+v8_enable_javascript_promise_hooks = true
+v8_builtins_profiling_log_file = ""
+v8_expose_public_symbols = true
+v8_enable_private_mapping_fork_optimization = true
+EOF
+fi
 
 "${GN_BIN}" gen out/release
 "${NINJA_BIN}" -C out/release d8 v8dasm

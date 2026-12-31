@@ -4,6 +4,8 @@ if (-not $env:TARGET_CPU) { throw 'TARGET_CPU must be set' }
 if (-not $env:BUILD_NAME) { throw 'BUILD_NAME must be set' }
 if (-not $env:V8_VERSION) { throw 'V8_VERSION must be set' }
 
+$buildVariant = if ($env:BUILD_VARIANT) { $env:BUILD_VARIANT } else { 'default' }
+
 $workspace = if ($env:GITHUB_WORKSPACE) { $env:GITHUB_WORKSPACE } else { (Get-Location).Path }
 $runnerTemp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
 $depotToolsDir = Join-Path $runnerTemp 'depot_tools'
@@ -83,6 +85,19 @@ v8_enable_google_benchmark = false
 use_remoteexec = false
 cc_wrapper = "sccache"
 "@
+if ($buildVariant -eq 'electron') {
+    # Match Electron's V8 build configuration (see Electron's build/args/all.gn
+    # and build/args/release.gn) so the binary can consume Electron snapshots.
+    $gnArgsContent += @"
+is_official_build = true
+v8_embedder_string = "-electron.0"
+v8_promise_internal_field_count = 1
+v8_enable_snapshot_native_code_counters = false
+v8_enable_javascript_promise_hooks = true
+v8_builtins_profiling_log_file = ""
+v8_expose_public_symbols = true
+"@
+}
 Set-Content -Path 'out\release\args.gn' -Value $gnArgsContent -Encoding ascii
 
 & $gn gen out\release

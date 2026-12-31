@@ -46,9 +46,20 @@ jobs:
           - name: windows-x64
             os: windows-2022
             target_cpu: x64
+          # Electron compatible builds: official config plus Electron's V8
+          # build flags. Users copy Electron's v8_context_snapshot.bin as
+          # snapshot_blob.bin at runtime.
+          - name: windows-x64-electron
+            os: windows-2022
+            target_cpu: x64
+            build_variant: electron
           - name: windows-x86
             os: windows-2022
             target_cpu: x86
+          - name: windows-x86-electron
+            os: windows-2022
+            target_cpu: x86
+            build_variant: electron
           # Additional V8 platforms: ARM64 (cross-compiled on x64 runners)
           # and macOS (x64 + arm64).
           - name: linux-arm64
@@ -121,6 +132,7 @@ jobs:
           V8_VERSION: ${{ steps.meta.outputs.version }}
           TARGET_CPU: ${{ matrix.target_cpu }}
           BUILD_NAME: ${{ matrix.name }}
+          BUILD_VARIANT: ${{ matrix.build_variant }}
           SCCACHE_DIR: ${{ runner.temp }}/sccache
           SCCACHE_CACHE_SIZE: "1G"
         run: bash .github/scripts/build-v8.sh
@@ -132,6 +144,7 @@ jobs:
           V8_VERSION: ${{ steps.meta.outputs.version }}
           TARGET_CPU: ${{ matrix.target_cpu }}
           BUILD_NAME: ${{ matrix.name }}
+          BUILD_VARIANT: ${{ matrix.build_variant }}
           SCCACHE_DIR: ${{ runner.temp }}/sccache
           SCCACHE_CACHE_SIZE: "1G"
         run: ./.github/scripts/build-v8.ps1
