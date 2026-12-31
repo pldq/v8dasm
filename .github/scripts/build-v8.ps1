@@ -50,9 +50,9 @@ $patchFile = Join-Path $workspace "patches\v8dasm.patch"
 if (-not (Test-Path $patchFile)) {
     throw "v8dasm patch not found at $patchFile"
 }
-& git -C v8 apply --reverse --check $patchFile 2>$null
+& git -C v8 apply --ignore-whitespace --reverse --check $patchFile 2>$null
 if ($LASTEXITCODE -ne 0) {
-    & git -C v8 apply $patchFile
+    & git -C v8 apply --ignore-whitespace $patchFile
     if ($LASTEXITCODE -ne 0) { throw 'failed to apply v8dasm patch' }
 }
 $v8dasmTarget = Join-Path $workspace 'v8\v8dasm'

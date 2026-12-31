@@ -61,8 +61,8 @@ if [ ! -f "${PATCH_FILE}" ]; then
   echo "::error::v8dasm patch not found at ${PATCH_FILE}" >&2
   exit 1
 fi
-if ! git -C v8 apply --reverse --check "${PATCH_FILE}" >/dev/null 2>&1; then
-  git -C v8 apply "${PATCH_FILE}"
+if ! git -C v8 apply --ignore-whitespace --reverse --check "${PATCH_FILE}" >/dev/null 2>&1; then
+  git -C v8 apply --ignore-whitespace "${PATCH_FILE}"
 fi
 rm -rf v8/v8dasm
 mkdir -p v8/v8dasm
