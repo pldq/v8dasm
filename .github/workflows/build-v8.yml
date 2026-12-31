@@ -114,8 +114,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/sccache
-          key: sccache-${{ runner.os }}-${{ matrix.name }}-${{ steps.v8rev.outputs.revision }}
+          # Include the patched sources and build configuration so the cache is
+          # saved again whenever they change. The V8 revision alone would keep
+          # restoring a stale cache and skip saving newly compiled objects.
+          key: sccache-${{ runner.os }}-${{ matrix.name }}-${{ steps.v8rev.outputs.revision }}-${{ hashFiles('patches/v8dasm.patch', 'v8dasm/**', '.github/scripts/**', '.github/workflows/**') }}
           restore-keys: |
+            sccache-${{ runner.os }}-${{ matrix.name }}-${{ steps.v8rev.outputs.revision }}-
             sccache-${{ runner.os }}-${{ matrix.name }}-
 
       - name: Setup Python
