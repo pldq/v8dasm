@@ -182,6 +182,20 @@ void PrintUsage(const char* argv0) {
             << "Use '-' to read the code cache from stdin.\n";
 }
 
+// Mirrors v8::base::RelativePath: look for snapshot_blob.bin next to the
+// executable (or in the current directory when argv[0] has no path).
+std::string SnapshotBlobPath(const char* argv0) {
+  std::string path = argv0 != nullptr ? argv0 : "";
+  size_t basename_start = path.size();
+  while (basename_start > 0 && path[basename_start - 1] != '/' &&
+         path[basename_start - 1] != '\\') {
+    --basename_start;
+  }
+  path.resize(basename_start);
+  path += "snapshot_blob.bin";
+  return path;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -201,11 +215,14 @@ int main(int argc, char* argv[]) {
   // Same flags as the reference implementation. The flags hash in the code
   // cache header is replaced by the one from the reference cache, so these
   // flags do not have to match the flags used to create the input cache.
-  v8::V8::SetFlagsFromString("--no-lazy --no-flush-bytecode");
+  // v8dasm_create_context_from_scratch makes V8 use the snapshot's read-only
+  // and startup data while bootstrapping a fresh context, so snapshots with
+  // embedder-specific contexts (such as Electron's v8_context_snapshot.bin)
+  // can be loaded. The read-only snapshot checksum still comes from the blob.
+  v8::V8::SetFlagsFromString(
+      "--no-lazy --no-flush-bytecode --v8dasm-create-context-from-scratch");
 
-  // Load icudtl.dat and snapshot_blob.bin from next to the executable when V8
-  // was built with external startup data. Both calls are no-ops when the data
-  // is embedded in the binary.
+  // Load icudtl.dat from next to the executable.
   if (!v8::V8::InitializeICUDefaultLocation(argv[0])) {
     std::cerr << "v8dasm: warning: failed to initialize ICU\n";
   }
@@ -216,13 +233,26 @@ int main(int argc, char* argv[]) {
     std::cerr << "v8dasm: failed to initialize V8\n";
     return 1;
   }
-  v8::V8::InitializeExternalStartupData(argv[0]);
+
+  // Load snapshot_blob.bin next to the executable ourselves instead of through
+  // InitializeExternalStartupData, because the blob is passed per isolate.
+  std::vector<uint8_t> snapshot_bytes;
+  const std::string snapshot_path =
+      SnapshotBlobPath(argc > 0 ? argv[0] : nullptr);
+  if (!ReadAllBytes(snapshot_path, &snapshot_bytes, &error)) {
+    std::cerr << "v8dasm: " << error << "\n";
+    return 1;
+  }
+  v8::StartupData snapshot_blob{
+      reinterpret_cast<const char*>(snapshot_bytes.data()),
+      static_cast<int>(snapshot_bytes.size())};
 
   int exit_code = 0;
   {
     v8::Isolate::CreateParams create_params;
     create_params.array_buffer_allocator =
         v8::ArrayBuffer::Allocator::NewDefaultAllocator();
+    create_params.snapshot_blob = &snapshot_blob;
     v8::Isolate* isolate = v8::Isolate::New(create_params);
     {
       v8::Isolate::Scope isolate_scope(isolate);

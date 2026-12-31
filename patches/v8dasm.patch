@@ -25,6 +25,26 @@ index 87b21292..051e8946 100644
 +    "//build/win:default_exe_manifest",
 +  ]
 +}
+diff --git a/src/common/globals.h b/src/common/globals.h
+index 1582b23f..4c17509a 100644
+--- a/src/common/globals.h
++++ b/src/common/globals.h
+@@ -248,11 +248,11 @@ const size_t kShortBuiltinCallsOldSpaceSizeThreshold = size_t{2} * GB;
+ #endif
+ 
+ // Support for builtin jump table disassembly.
+-#if defined(V8_ENABLE_BUILTIN_JUMP_TABLE_SWITCH) && defined(ENABLE_DISASSEMBLER)
+-#define V8_BUILTIN_JUMP_TABLE_INFO_BOOL true
+-#else
++// v8dasm: Chromium and Electron release builds have ENABLE_DISASSEMBLER unset,
++// so V8_BUILTIN_JUMP_TABLE_INFO_BOOL is false there. Keep it false even when
++// the disassembler is enabled for v8dasm so the Code object layout and embedded
++// builtin layout match Electron snapshots.
+ #define V8_BUILTIN_JUMP_TABLE_INFO_BOOL false
+-#endif
+ 
+ // V8_HEAP_USE_PTHREAD_JIT_WRITE_PROTECT controls how V8 sets permissions for
+ // executable pages.
 diff --git a/src/diagnostics/objects-printer.cc b/src/diagnostics/objects-printer.cc
 index c5155e85..97c9e6fd 100644
 --- a/src/diagnostics/objects-printer.cc
@@ -90,6 +110,37 @@ index c5155e85..97c9e6fd 100644
        break;
      }
      case JS_MESSAGE_OBJECT_TYPE:
+diff --git a/src/flags/flag-definitions.h b/src/flags/flag-definitions.h
+index 966597a4..4f5ddfe2 100644
+--- a/src/flags/flag-definitions.h
++++ b/src/flags/flag-definitions.h
+@@ -3282,6 +3282,12 @@ DEFINE_BOOL(update_allocation_limits_after_loading, false,
+ DEFINE_BOOL(use_libm_trig_functions, true, "use libm trig functions")
+ #endif
+ 
++// v8dasm: bootstrap a fresh context instead of deserializing a context stored
++// in the snapshot. Used to run against embedder snapshots (for example
++// Electron's v8_context_snapshot.bin) whose contexts require embedder state.
++DEFINE_BOOL(v8dasm_create_context_from_scratch, false,
++            "create a fresh context instead of deserializing snapshot contexts")
++
+ #undef FLAG
+ 
+ #ifdef VERIFY_PREDICTABLE
+diff --git a/src/init/bootstrapper.cc b/src/init/bootstrapper.cc
+index f7f715f3..d0097d4c 100644
+--- a/src/init/bootstrapper.cc
++++ b/src/init/bootstrapper.cc
+@@ -7049,7 +7049,8 @@ Genesis::Genesis(Isolate* isolate,
+   // a snapshot. Otherwise we have to build the context from scratch.
+   // Also create a context from scratch to expose natives, if required by flag.
+   DCHECK(native_context_.is_null());
+-  if (isolate->initialized_from_snapshot()) {
++  if (isolate->initialized_from_snapshot() &&
++      !v8_flags.v8dasm_create_context_from_scratch) {
+     Handle<Context> context;
+     if (Snapshot::NewContextFromSnapshot(isolate, global_proxy,
+                                          context_snapshot_index,
 diff --git a/src/snapshot/code-serializer.cc b/src/snapshot/code-serializer.cc
 index 18b76cf7..3708b8b7 100644
 --- a/src/snapshot/code-serializer.cc
