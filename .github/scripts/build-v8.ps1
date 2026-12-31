@@ -101,11 +101,11 @@ if ($hostCpu -eq $env:TARGET_CPU) {
 }
 
 $pkgName = "v8-$($env:V8_VERSION)-$($env:BUILD_NAME)"
-$stageDir = Join-Path $runnerTemp "package\$pkgName"
 $distDir = Join-Path $workspace 'dist'
+$stageDir = Join-Path $distDir $pkgName
 
 Remove-Item -Recurse -Force $stageDir -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force -Path $stageDir, $distDir | Out-Null
+New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
 foreach ($file in @('d8.exe', 'v8dasm.exe', 'icudtl.dat', 'snapshot_blob.bin')) {
     $src = Join-Path 'out\release' $file

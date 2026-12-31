@@ -117,11 +117,11 @@ if [ "${HOST_CPU}" = "${TARGET_CPU}" ]; then
 fi
 
 PKG_NAME="v8-${V8_VERSION}-${BUILD_NAME}"
-STAGE_DIR="${RUNNER_TEMP}/package/${PKG_NAME}"
 DIST_DIR="${WORKSPACE}/dist"
+STAGE_DIR="${DIST_DIR}/${PKG_NAME}"
 
 rm -rf "${STAGE_DIR}"
-mkdir -p "${STAGE_DIR}" "${DIST_DIR}"
+mkdir -p "${STAGE_DIR}"
 
 for f in d8 v8dasm icudtl.dat snapshot_blob.bin; do
   if [ ! -f "out/release/${f}" ]; then
@@ -136,5 +136,5 @@ if [ -f out/release/v8_build_config.json ]; then
 fi
 printf '%s\n' "${V8_VERSION}" > "${STAGE_DIR}/VERSION"
 
-tar -C "${RUNNER_TEMP}/package" -czf "${DIST_DIR}/${PKG_NAME}.tar.gz" "${PKG_NAME}"
+tar -C "${DIST_DIR}" -czf "${DIST_DIR}/${PKG_NAME}.tar.gz" "${PKG_NAME}"
 ls -lh "${DIST_DIR}/${PKG_NAME}.tar.gz"

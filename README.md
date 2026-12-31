@@ -63,7 +63,7 @@ $env:V8_VERSION = (git branch --show-current)
 ## GitHub Actions
 
 - 推送到非 `main` 分支时，根据当前分支名（即 V8 版本号）构建各平台产物并上传
-  artifact。
+  artifact。artifact 中直接包含 `d8`、`v8dasm` 等文件，不再嵌套一层压缩包。
 - 手动触发（`workflow_dispatch`）且不在 `main` 分支时，构建完成后还会创建或
   更新 GitHub Release，tag 为 `v<分支名>`，并上传所有平台产物。
 - `main` 分支上的推送和手动触发都会被跳过。

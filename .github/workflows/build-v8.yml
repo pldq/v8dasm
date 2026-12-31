@@ -140,7 +140,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: v8-${{ steps.meta.outputs.slug }}-${{ matrix.name }}
-          path: dist/*
+          # Upload the unpacked files. upload-artifact always wraps its input
+          # in a zip, so uploading the package archive here would zip it twice.
+          path: dist/v8-${{ steps.meta.outputs.slug }}-${{ matrix.name }}/*
           if-no-files-found: error
           retention-days: 30
 
@@ -157,7 +159,43 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: release-assets
-          merge-multiple: true
+
+      - name: Package release assets
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import tarfile
+          import zipfile
+
+          src_root = "release-assets"
+          out_dir = "release-dist"
+          os.makedirs(out_dir, exist_ok=True)
+          for name in sorted(os.listdir(src_root)):
+              src = os.path.join(src_root, name)
+              if not os.path.isdir(src):
+                  continue
+              files = sorted(
+                  f for f in os.listdir(src)
+                  if os.path.isfile(os.path.join(src, f))
+              )
+              if "-windows-" in name:
+                  path = os.path.join(out_dir, name + ".zip")
+                  with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+                      for f in files:
+                          archive.write(os.path.join(src, f), arcname=f)
+              else:
+                  path = os.path.join(out_dir, name + ".tar.gz")
+                  with tarfile.open(path, "w:gz") as archive:
+                      for f in files:
+                          file_path = os.path.join(src, f)
+                          info = archive.gettarinfo(file_path, arcname=f)
+                          info.mode = 0o755 if f in ("d8", "v8dasm") else 0o644
+                          with open(file_path, "rb") as handle:
+                              archive.addfile(info, handle)
+              print("packaged", path)
+          PY
+          ls -lh release-dist
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
@@ -167,6 +205,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: V8 ${{ github.ref_name }}
           body: V8 ${{ github.ref_name }} build artifacts (d8 and v8dasm for Linux, Windows and macOS).
-          files: release-assets/*
+          files: release-dist/*
           fail_on_unmatched_files: true
           overwrite_files: true
