@@ -90,12 +90,18 @@ if ($buildVariant -eq 'electron') {
     # and build/args/release.gn) so the binary can consume Electron snapshots.
     $gnArgsContent += @"
 is_official_build = true
+chrome_pgo_phase = 0
+is_cfi = false
+enable_cet_shadow_stack = false
+use_thin_lto = false
+compute_build_timestamp = "//v8dasm/compute_build_timestamp.py"
 v8_embedder_string = "-electron.0"
 v8_promise_internal_field_count = 1
 v8_enable_snapshot_native_code_counters = false
 v8_enable_javascript_promise_hooks = true
 v8_builtins_profiling_log_file = ""
 v8_expose_public_symbols = true
+v8_enable_private_mapping_fork_optimization = true
 "@
 }
 Set-Content -Path 'out\release\args.gn' -Value $gnArgsContent -Encoding ascii

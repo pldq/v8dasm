@@ -109,6 +109,11 @@ if [ "${BUILD_VARIANT}" = "electron" ]; then
   # and build/args/release.gn) so the binary can consume Electron snapshots.
   cat >> out/release/args.gn <<EOF
 is_official_build = true
+chrome_pgo_phase = 0
+is_cfi = false
+enable_cet_shadow_stack = false
+use_thin_lto = false
+compute_build_timestamp = "//v8dasm/compute_build_timestamp.py"
 v8_embedder_string = "-electron.0"
 v8_promise_internal_field_count = 1
 v8_enable_snapshot_native_code_counters = false
