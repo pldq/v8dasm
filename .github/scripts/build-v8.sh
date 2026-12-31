@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${TARGET_CPU:?TARGET_CPU must be set}"
+: "${BUILD_NAME:?BUILD_NAME must be set}"
+: "${V8_VERSION:?V8_VERSION must be set}"
+
+HOST_OS="$(uname -s)"
+case "$HOST_OS" in
+  Linux*) HOST_OS=linux ;;
+  Darwin*) HOST_OS=mac ;;
+  *)
+    echo "Unsupported host OS: $HOST_OS" >&2
+    exit 1
+    ;;
+esac
+
+WORKSPACE="${GITHUB_WORKSPACE:-$(pwd)}"
+RUNNER_TEMP="${RUNNER_TEMP:-/tmp}"
+DEPOT_TOOLS_DIR="${RUNNER_TEMP}/depot_tools"
+
+export DEPOT_TOOLS_UPDATE=0
+export DEPOT_TOOLS_WIN_TOOLCHAIN=0
+
+if [ ! -d "${DEPOT_TOOLS_DIR}/.git" ]; then
+  git clone --depth 1 \
+    https://chromium.googlesource.com/chromium/tools/depot_tools.git \
+    "${DEPOT_TOOLS_DIR}"
+fi
+export PATH="${DEPOT_TOOLS_DIR}:${PATH}"
+
+cd "${WORKSPACE}"
+
+# The v8 submodule is already checked out at the pinned commit, so use an
+# unmanaged gclient solution: gclient syncs DEPS into the existing checkout
+# without trying to update v8 itself.
+cat > .gclient <<EOF
+solutions = [
+  {
+    "name": "v8",
+    "url": "https://github.com/v8/v8.git",
+    "deps_file": "DEPS",
+    "managed": False,
+    "custom_deps": {
+      "v8/test/benchmarks/data": None,
+      "v8/test/mozilla/data": None,
+      "v8/test/test262/data": None,
+    },
+    "custom_vars": {},
+  },
+]
+target_cpu = ["${TARGET_CPU}"]
+EOF
+
+gclient sync --no-history --shallow
+
+cd v8
+
+if [ "${HOST_OS}" = "mac" ]; then
+  GN_BIN="buildtools/mac/gn"
+else
+  GN_BIN="buildtools/linux64/gn"
+fi
+NINJA_BIN="third_party/ninja/ninja"
+
+if [ ! -x "${GN_BIN}" ]; then
+  echo "gn not found at ${GN_BIN}" >&2
+  exit 1
+fi
+if [ ! -x "${NINJA_BIN}" ]; then
+  echo "ninja not found at ${NINJA_BIN}" >&2
+  exit 1
+fi
+
+mkdir -p out/release
+cat > out/release/args.gn <<EOF
+is_debug = false
+is_component_build = false
+is_clang = true
+symbol_level = 1
+target_cpu = "${TARGET_CPU}"
+v8_target_cpu = "${TARGET_CPU}"
+v8_use_external_startup_data = true
+v8_enable_google_benchmark = false
+use_remoteexec = false
+EOF
+
+"${GN_BIN}" gen out/release
+"${NINJA_BIN}" -C out/release d8
+
+# Smoke-test native builds only; cross-compiled binaries cannot run here.
+HOST_CPU=""
+case "$(uname -m)" in
+  x86_64|amd64) HOST_CPU=x64 ;;
+  arm64|aarch64) HOST_CPU=arm64 ;;
+esac
+if [ "${HOST_CPU}" = "${TARGET_CPU}" ]; then
+  ./out/release/d8 --version
+fi
+
+PKG_NAME="v8-${V8_VERSION}-${BUILD_NAME}"
+STAGE_DIR="${RUNNER_TEMP}/package/${PKG_NAME}"
+DIST_DIR="${WORKSPACE}/dist"
+
+rm -rf "${STAGE_DIR}"
+mkdir -p "${STAGE_DIR}" "${DIST_DIR}"
+
+for f in d8 icudtl.dat snapshot_blob.bin; do
+  if [ ! -f "out/release/${f}" ]; then
+    echo "::error::Expected build output out/release/${f} is missing" >&2
+    exit 1
+  fi
+  cp "out/release/${f}" "${STAGE_DIR}/${f}"
+done
+cp out/release/args.gn "${STAGE_DIR}/args.gn"
+if [ -f out/release/v8_build_config.json ]; then
+  cp out/release/v8_build_config.json "${STAGE_DIR}/v8_build_config.json"
+fi
+printf '%s\n' "${V8_VERSION}" > "${STAGE_DIR}/VERSION"
+
+tar -C "${RUNNER_TEMP}/package" -czf "${DIST_DIR}/${PKG_NAME}.tar.gz" "${PKG_NAME}"
+ls -lh "${DIST_DIR}/${PKG_NAME}.tar.gz"

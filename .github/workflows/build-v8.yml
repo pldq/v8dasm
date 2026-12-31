@@ -1,0 +1,122 @@
+name: Build V8 Artifacts
+
+on:
+  workflow_dispatch:
+  # Build any branch except main. The V8 tag/branch matches the current branch
+  # name, so no branch name is hardcoded here.
+  push:
+    branches-ignore:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-v8-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Keep the pinned depot_tools checkout from self-updating.
+  DEPOT_TOOLS_UPDATE: "0"
+  # Use the Visual Studio installation provided by the runner instead of
+  # downloading Google's internal Windows toolchain.
+  DEPOT_TOOLS_WIN_TOOLCHAIN: "0"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    # Never run on main, including manual workflow_dispatch from main.
+    if: github.ref_name != 'main'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Required targets: x86 + x64 on Linux and Windows.
+          - name: linux-x64
+            os: ubuntu-24.04
+            target_cpu: x64
+          - name: linux-x86
+            os: ubuntu-24.04
+            target_cpu: x86
+          - name: windows-x64
+            os: windows-2022
+            target_cpu: x64
+          - name: windows-x86
+            os: windows-2022
+            target_cpu: x86
+          # Additional V8 platforms: ARM64 (cross-compiled on x64 runners)
+          # and macOS (x64 + arm64).
+          - name: linux-arm64
+            os: ubuntu-24.04
+            target_cpu: arm64
+          - name: windows-arm64
+            os: windows-2022
+            target_cpu: arm64
+          - name: macos-x64
+            os: macos-15-intel
+            target_cpu: x64
+          - name: macos-arm64
+            os: macos-15
+            target_cpu: arm64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Determine V8 version from branch name
+        id: meta
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME}"
+          # Artifact names cannot contain slashes.
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "slug=${version//\//-}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout V8 submodule (shallow)
+        run: git submodule update --init --depth 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Ensure python3.exe on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $python = (Get-Command python).Source
+          $python3 = Join-Path (Split-Path -Parent $python) 'python3.exe'
+          if (-not (Test-Path $python3)) {
+            Copy-Item $python $python3
+          }
+          & $python3 --version
+
+      - name: Build V8 (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          V8_VERSION: ${{ steps.meta.outputs.version }}
+          TARGET_CPU: ${{ matrix.target_cpu }}
+          BUILD_NAME: ${{ matrix.name }}
+        run: bash .github/scripts/build-v8.sh
+
+      - name: Build V8 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          V8_VERSION: ${{ steps.meta.outputs.version }}
+          TARGET_CPU: ${{ matrix.target_cpu }}
+          BUILD_NAME: ${{ matrix.name }}
+        run: ./.github/scripts/build-v8.ps1
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: v8-${{ steps.meta.outputs.slug }}-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
