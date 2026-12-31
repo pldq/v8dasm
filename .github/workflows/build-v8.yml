@@ -82,6 +82,22 @@ jobs:
       - name: Checkout V8 submodule (shallow)
         run: git submodule update --init --depth 1
 
+      - name: Get V8 revision
+        id: v8rev
+        shell: bash
+        run: echo "revision=$(git -C v8 rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Restore sccache cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: sccache-${{ runner.os }}-${{ matrix.name }}-${{ steps.v8rev.outputs.revision }}
+          restore-keys: |
+            sccache-${{ runner.os }}-${{ matrix.name }}-
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -105,6 +121,8 @@ jobs:
           V8_VERSION: ${{ steps.meta.outputs.version }}
           TARGET_CPU: ${{ matrix.target_cpu }}
           BUILD_NAME: ${{ matrix.name }}
+          SCCACHE_DIR: ${{ runner.temp }}/sccache
+          SCCACHE_CACHE_SIZE: "1G"
         run: bash .github/scripts/build-v8.sh
 
       - name: Build V8 (Windows)
@@ -114,6 +132,8 @@ jobs:
           V8_VERSION: ${{ steps.meta.outputs.version }}
           TARGET_CPU: ${{ matrix.target_cpu }}
           BUILD_NAME: ${{ matrix.name }}
+          SCCACHE_DIR: ${{ runner.temp }}/sccache
+          SCCACHE_CACHE_SIZE: "1G"
         run: ./.github/scripts/build-v8.ps1
 
       - name: Upload artifacts

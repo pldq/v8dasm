@@ -73,15 +73,15 @@ $gnArgsContent = @"
 is_debug = false
 is_component_build = false
 is_clang = true
-symbol_level = 1
+symbol_level = 0
 target_cpu = "$($env:TARGET_CPU)"
 v8_target_cpu = "$($env:TARGET_CPU)"
 v8_use_external_startup_data = true
 v8_enable_disassembler = true
 v8_enable_object_print = true
-v8_enable_backtrace = true
 v8_enable_google_benchmark = false
 use_remoteexec = false
+cc_wrapper = "sccache"
 "@
 Set-Content -Path 'out\release\args.gn' -Value $gnArgsContent -Encoding ascii
 

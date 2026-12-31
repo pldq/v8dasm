@@ -18,7 +18,8 @@ V8 子模块的版本。
     和 `ObjectBoilerplateDescription` 的内容；
   - 在 V8 的 `BUILD.gn` 中增加 `v8dasm` 可执行文件目标。
 - `.github/scripts/build-v8.sh` / `.github/scripts/build-v8.ps1`：构建脚本，
-  会同步 V8 依赖、应用补丁、编译 `d8` 和 `v8dasm`，并打包产物。
+  会同步 V8 依赖、应用补丁、编译 `d8` 和 `v8dasm`，并打包产物。构建使用
+  `sccache` 缓存编译结果，并关闭调试符号以缩短编译时间。
 
 ## 使用方法
 
