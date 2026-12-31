@@ -90,8 +90,17 @@ jobs:
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "slug=${version//\//-}" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout V8 submodule (shallow)
-        run: git submodule update --init --depth 1
+      - name: Checkout V8 version matching branch name
+        shell: bash
+        env:
+          V8_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          # Initialize the submodule repository, then check out the V8 tag that
+          # matches the current branch name. This keeps new version branches
+          # working even if the recorded submodule pointer was not updated.
+          git submodule update --init --depth 1
+          git -C v8 fetch --depth 1 origin "refs/tags/${V8_VERSION}"
+          git -C v8 checkout --detach FETCH_HEAD
 
       - name: Get V8 revision
         id: v8rev
