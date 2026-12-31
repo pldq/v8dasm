@@ -89,6 +89,7 @@ if ($buildVariant -eq 'electron') {
     # Match Electron's V8 build configuration (see Electron's build/args/all.gn
     # and build/args/release.gn) so the binary can consume Electron snapshots.
     $gnArgsContent += @"
+
 is_official_build = true
 chrome_pgo_phase = 0
 is_cfi = false
